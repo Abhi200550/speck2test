@@ -1,0 +1,159 @@
+{
+    "runs": [
+        {
+            "timestamp": "2026-03-04T12:50:58.319961Z",
+            "scenarios_tested": 39,
+            "passed": 37,
+            "failed": 2,
+            "pass_rate": 94.87
+        },
+        {
+            "timestamp": "2026-03-04T12:53:19.803851Z",
+            "scenarios_tested": 33,
+            "passed": 29,
+            "failed": 4,
+            "pass_rate": 87.88
+        },
+        {
+            "timestamp": "2026-03-04T12:53:21.124967Z",
+            "scenarios_tested": 34,
+            "passed": 34,
+            "failed": 0,
+            "pass_rate": 100.0
+        },
+        {
+            "timestamp": "2026-03-04T12:53:21.928307Z",
+            "scenarios_tested": 27,
+            "passed": 27,
+            "failed": 0,
+            "pass_rate": 100.0
+        },
+        {
+            "timestamp": "2026-03-04T12:53:22.292575Z",
+            "scenarios_tested": 21,
+            "passed": 21,
+            "failed": 0,
+            "pass_rate": 100.0
+        },
+        {
+            "timestamp": "2026-03-04T12:53:22.658380Z",
+            "scenarios_tested": 46,
+            "passed": 46,
+            "failed": 0,
+            "pass_rate": 100.0
+        },
+        {
+            "timestamp": "2026-03-04T12:53:23.045801Z",
+            "scenarios_tested": 54,
+            "passed": 51,
+            "failed": 3,
+            "pass_rate": 94.44
+        },
+        {
+            "timestamp": "2026-03-04T12:53:23.475462Z",
+            "scenarios_tested": 31,
+            "passed": 28,
+            "failed": 3,
+            "pass_rate": 90.32
+        },
+        {
+            "timestamp": "2026-03-04T12:53:25.260245Z",
+            "scenarios_tested": 34,
+            "passed": 30,
+            "failed": 4,
+            "pass_rate": 88.24
+        },
+        {
+            "timestamp": "2026-03-04T12:53:26.069046Z",
+            "scenarios_tested": 24,
+            "passed": 24,
+            "failed": 0,
+            "pass_rate": 100.0
+        },
+        {
+            "timestamp": "2026-03-04T12:53:26.234549Z",
+            "scenarios_tested": 37,
+            "passed": 37,
+            "failed": 0,
+            "pass_rate": 100.0
+        },
+        {
+            "timestamp": "2026-03-04T12:53:26.443027Z",
+            "scenarios_tested": 43,
+            "passed": 41,
+            "failed": 2,
+            "pass_rate": 95.35
+        },
+        {
+            "timestamp": "2026-03-04T12:53:26.606823Z",
+            "scenarios_tested": 14,
+            "passed": 10,
+            "failed": 4,
+            "pass_rate": 71.43
+        },
+        {
+            "timestamp": "2026-03-04T12:53:26.826721Z",
+            "scenarios_tested": 52,
+            "passed": 50,
+            "failed": 2,
+            "pass_rate": 96.15
+        },
+        {
+            "timestamp": "2026-03-04T12:53:27.383532Z",
+            "scenarios_tested": 57,
+            "passed": 56,
+            "failed": 1,
+            "pass_rate": 98.25
+        },
+        {
+            "timestamp": "2026-03-04T12:53:27.750214Z",
+            "scenarios_tested": 34,
+            "passed": 30,
+            "failed": 4,
+            "pass_rate": 88.24
+        },
+        {
+            "timestamp": "2026-03-04T12:53:28.078205Z",
+            "scenarios_tested": 46,
+            "passed": 42,
+            "failed": 4,
+            "pass_rate": 91.3
+        },
+        {
+            "timestamp": "2026-03-04T12:53:28.261161Z",
+            "scenarios_tested": 56,
+            "passed": 55,
+            "failed": 1,
+            "pass_rate": 98.21
+        },
+        {
+            "timestamp": "2026-03-04T12:53:28.607967Z",
+            "scenarios_tested": 19,
+            "passed": 19,
+            "failed": 0,
+            "pass_rate": 100.0
+        },
+        {
+            "timestamp": "2026-03-04T12:53:28.778381Z",
+            "scenarios_tested": 31,
+            "passed": 29,
+            "failed": 2,
+            "pass_rate": 93.55
+        },
+        {
+            "timestamp": "2026-03-04T12:53:29.977456Z",
+            "scenarios_tested": 31,
+            "passed": 29,
+            "failed": 2,
+            "pass_rate": 93.55
+        },
+        {
+            "timestamp": "2026-03-04T12:54:14.957614Z",
+            "scenarios_tested": 38,
+            "passed": 34,
+            "failed": 4,
+            "pass_rate": 89.47
+        }
+    ],
+    "insights": "\u26a0\ufe0f Warning: Quality degraded by 4.1% since the previous run. Review failures immediately."
+}

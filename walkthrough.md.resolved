@@ -1,0 +1,70 @@
+# Spec2Test Project Walkthrough
+
+## Overview
+Spec2Test is an AI TestOps Platform designed to convert requirements (PRDs) into comprehensive test scenarios, report bugs autonomously, and assist QA via a specialized chatbot.
+
+## How to Run the Project
+
+### Prerequisites
+- Python 3.10+
+- Node.js 18+
+
+### 1. Backend Setup
+The backend is a FastAPI application.
+1. Open a terminal and navigate to the backend directory:
+   ```bash
+   cd c:\Users\Administrator\Desktop\speck2test\backend
+   ```
+2. Activate the virtual environment (if it exists, optionally create one):
+   ```powershell
+   .\venv\Scripts\Activate.ps1
+   ```
+3. Install dependencies:
+   ```bash
+   pip install -r requirements.txt
+   ```
+4. Start the server:
+   ```bash
+   uvicorn main:app --reload
+   ```
+   *The server runs on http://localhost:8000*
+
+### 2. Frontend Setup
+The frontend is a React application built with Vite.
+1. Open a terminal and navigate to the frontend directory:
+   ```bash
+   cd c:\Users\Administrator\Desktop\speck2test\frontend
+   ```
+2. Install Node dependencies:
+   ```bash
+   npm install
+   ```
+3. Start the Vite development server:
+   ```bash
+   npm run dev
+   ```
+   *The application will be accessible at http://localhost:5173*
+
+## How to Use spec2test (Examples)
+
+Below is a recording showing how an Automated QA AI agent directly explores and interacts with the application interface:  
+![Agent interaction recording](C:\Users\Administrator\.gemini\antigravity\brain\9fac91d2-972e-4daa-9b03-e718778051ab\explore_test_app_1772607602273.webp)
+
+### Example 1: Generate Scenarios from a PRD Document
+1. Navigate to the frontend UI (`http://localhost:5173`).
+2. Go to the **File Upload** tab (default) or **Raw Text** tab.
+3. Paste a user story or PRD, e.g., "As a user, I want to log in using my email and password."
+4. Click **Analyze & Generate**.
+5. The system will process the context and provide a **Grooming Report** along with a generated list of test cases in the **Scenarios** tab.
+
+### Example 2: Interacting with the QA Advisor
+1. Click the **Indigo Chat Button** located in the bottom right corner of the application.
+2. In the AI Testing Advisor window, type queries such as "What boundaries should I check for an age input field?"
+3. The chatbot will reply with technical advice and examples tailored to software testing.
+
+### Example 3: Traceability
+1. Once scenarios are generated, navigate to the **Traceability Matrix** section.
+2. It visually relates specific scenarios back to the requirements in the PRD, helping ensure full coverage.
+
+## Note on External Services (AI, Jira)
+For fully dynamic responses, the AI Engine (`google-generativeai`) requires a `GEMINI_API_KEY` to be configured as an environment variable in the backend. Without this key, the system intelligently defaults to a robust set of **mock data** to allow demonstration of all features cleanly and predictably.

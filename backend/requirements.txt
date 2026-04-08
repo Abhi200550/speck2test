@@ -1,0 +1,15 @@
+fastapi
+uvicorn
+google-generativeai
+pydantic
+python-dotenv
+jira
+supabase
+pytest
+pytest-asyncio
+PyPDF2
+python-docx
+python-multipart
+langchain
+langchain-text-splitters
+pandas
