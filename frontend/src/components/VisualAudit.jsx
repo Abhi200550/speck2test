@@ -5,6 +5,54 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { visualAuditAsync } from '../lib/api';
 
+/**
+ * Matches backend `normalize_audit_url`: trims, splits two glued https://… segments,
+ * adds https:// when missing, validates host.
+ */
+function normalizeAuditUrl(raw) {
+    const s0 = String(raw ?? '').trim();
+    if (!s0) return { ok: false, error: 'Enter a URL.' };
+
+    let s = s0;
+    const protoRe = /https?:\/\//gi;
+    const matches = [...s.matchAll(protoRe)];
+    if (matches.length > 1) {
+        const chunks = matches.map((m, i) => {
+            const start = m.index;
+            const end = i + 1 < matches.length ? matches[i + 1].index : s.length;
+            return s.slice(start, end).trim();
+        });
+        s = chunks.reduce((best, cur) => (cur.length > best.length ? cur : best), chunks[0]);
+    }
+
+    if (!/^https?:\/\//i.test(s)) {
+        s = `https://${s.replace(/^\/+/, '')}`;
+    }
+
+    let u;
+    try {
+        u = new URL(s);
+    } catch {
+        return { ok: false, error: 'Invalid URL. Use http:// or https:// with a valid host.' };
+    }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+        return { ok: false, error: 'Only http and https URLs are allowed.' };
+    }
+    if (!u.hostname) {
+        return { ok: false, error: 'Invalid URL: missing host.' };
+    }
+    return { ok: true, url: u.href };
+}
+
+function formatAxiosDetail(data) {
+    if (!data) return null;
+    if (typeof data.detail === 'string') return data.detail;
+    if (Array.isArray(data.detail)) {
+        return data.detail.map((x) => (typeof x === 'object' && x?.msg ? x.msg : String(x))).join(' ');
+    }
+    return null;
+}
+
 const VisualAudit = () => {
     const [url, setUrl] = useState('https://example.com');
     const [isAuditing, setIsAuditing] = useState(false);
@@ -12,20 +60,33 @@ const VisualAudit = () => {
     const [errorMsg, setErrorMsg] = useState('');
 
     const handleAudit = async () => {
-        if (!url) return;
+        const normalized = normalizeAuditUrl(url);
+        if (!normalized.ok) {
+            setErrorMsg(normalized.error);
+            setResult(null);
+            return;
+        }
+
         setIsAuditing(true);
         setErrorMsg('');
         setResult(null);
         try {
-            const res = await visualAuditAsync(url);
+            const res = await visualAuditAsync(normalized.url);
             if (res.error) {
                 setErrorMsg(res.error);
-                if (res.report) setResult({ report: res.report, image_base64: res.image_base64 });
+                if (res.report || res.image_base64) {
+                    setResult({
+                        report: res.report,
+                        image_base64: res.image_base64,
+                        engine: res.engine,
+                    });
+                }
             } else {
                 setResult(res);
             }
         } catch (e) {
-            setErrorMsg("Failed to connect to backend audit service.");
+            const detail = formatAxiosDetail(e?.response?.data);
+            setErrorMsg(detail || e?.message || 'Failed to connect to backend audit service.');
         }
         setIsAuditing(false);
     };
@@ -75,13 +136,27 @@ const VisualAudit = () => {
                                 {result.image_base64 ? (
                                     <img src={`data:image/png;base64,${result.image_base64}`} alt="Page Snapshot" className="object-contain max-h-[800px] w-full rounded shadow-sm border border-slate-200" />
                                 ) : (
-                                    <span className="text-sm text-slate-400 font-medium">No image captured</span>
+                                    <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
+                                        <span className="text-sm text-slate-400 font-medium">No image captured</span>
+                                        {errorMsg && (
+                                            <p className="text-xs text-red-700 whitespace-pre-wrap font-mono text-left w-full max-h-40 overflow-auto border border-red-100 rounded bg-red-50/80 p-2">
+                                                {errorMsg}
+                                            </p>
+                                        )}
+                                    </div>
                                 )}
                             </div>
                         </div>
 
                         <div className="space-y-2">
-                            <h3 className="font-semibold text-slate-800">AI Audit Findings</h3>
+                            <h3 className="font-semibold text-slate-800">
+                                AI Audit Findings
+                                {result.engine && result.engine !== 'none' && (
+                                    <span className="ml-2 text-xs font-normal text-slate-500">
+                                        ({result.engine})
+                                    </span>
+                                )}
+                            </h3>
                             <div className="p-4 border border-slate-200 rounded-md bg-white shadow-inner overflow-auto h-[600px] lg:h-[800px] custom-scrollbar prose prose-slate text-sm whitespace-pre-wrap">
                                 {result.report}
                             </div>

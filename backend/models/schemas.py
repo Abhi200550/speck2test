@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 class Scenario(BaseModel):
     id: int
@@ -77,3 +77,35 @@ class RegressionLogRequest(BaseModel):
     scenarios_tested: int
     passed: int
     failed: int
+
+
+# --- AI TestOps: PRD → structured test cases (POST /generate-testcases) ---
+
+
+class PrdTestCaseRequest(BaseModel):
+    """Body for generating test cases from raw PRD text."""
+
+    prd_text: str = Field(..., description="Full Product Requirements Document text")
+
+
+class GeneratedTestCase(BaseModel):
+    """One test case derived from the PRD."""
+
+    title: str
+    preconditions: str
+    steps: List[str]
+    expected_result: str
+    type: Literal["positive", "negative", "edge"] = Field(
+        ...,
+        description="positive, negative, or edge — aligned with the PRD fragment",
+    )
+    requirement_reference: str = Field(
+        ...,
+        description="Exact or near-exact quote from the PRD this case maps to",
+    )
+
+
+class TestCasesFromPrdResponse(BaseModel):
+    """Response shape for /generate-testcases."""
+
+    test_cases: List[GeneratedTestCase]
