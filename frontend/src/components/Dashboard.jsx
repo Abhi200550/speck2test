@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,11 +17,21 @@ import TestDataGenerator from './TestDataGenerator';
 import DocsGenerator from './DocsGenerator';
 import VisualAudit from './VisualAudit';
 import RegressionEngine from './RegressionEngine';
-import { generateScenarios, syncToJira, reportBug, exportTests, uploadPrdFile, comparePrd } from '../lib/api';
+import { generateScenarios, syncToJira, reportBug, exportTests, uploadPrdFile, comparePrd, waitForBackend } from '../lib/api';
+
+/** Starter PRD so "Analyze" works on first open (textarea was empty → button stayed disabled). */
+const DEFAULT_SAMPLE_PRD = `Description
+The system should allow registered users to log into their account using email and password.
+
+Functional Requirements:
+1. User must be able to enter a valid email and password.
+2. System should validate email format.
+3. If credentials are correct, user should be redirected to dashboard.
+4. If credentials are incorrect, show error message "Invalid credentials".`;
 
 const Dashboard = () => {
     const [sourceType, setSourceType] = useState('text');
-    const [sourceData, setSourceData] = useState('');
+    const [sourceData, setSourceData] = useState(DEFAULT_SAMPLE_PRD);
     const [fileToUpload, setFileToUpload] = useState(null);
     const [isGenerating, setIsGenerating] = useState(false);
 
@@ -33,6 +43,26 @@ const Dashboard = () => {
     const [isSmokeTestOnly, setIsSmokeTestOnly] = useState(false);
     const [isCheckingUpdates, setIsCheckingUpdates] = useState(false);
     const [updateAnalysis, setUpdateAnalysis] = useState('');
+    /** 'unknown' | 'ok' | 'error' — surface clear steps when FastAPI is not running */
+    const [backendStatus, setBackendStatus] = useState('unknown');
+    const [isRecheckingBackend, setIsRecheckingBackend] = useState(false);
+    const prdTextareaRef = useRef(null);
+    const ingestionCardRef = useRef(null);
+    /** Short message after "Apply AI Suggestion" (success or why PRD was not modified) */
+    const [patchFeedback, setPatchFeedback] = useState(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                await waitForBackend({ attempts: 12, intervalMs: 500 });
+                if (!cancelled) setBackendStatus('ok');
+            } catch {
+                if (!cancelled) setBackendStatus('error');
+            }
+        })();
+        return () => { cancelled = true; };
+    }, []);
 
     const handleGenerate = async () => {
         if (!sourceData.trim()) return;
@@ -41,15 +71,19 @@ const Dashboard = () => {
         setScenarios([]);
         setTraceability([]);
         try {
+            await waitForBackend({ attempts: 4, intervalMs: 400 });
             const res = await generateScenarios(sourceType, sourceData);
+            setBackendStatus('ok');
             setGroomingReport(res.grooming_report || null);
             setScenarios(res.scenarios || []);
             setTraceability(res.traceability || []);
         } catch (error) {
             console.error(error);
+            setBackendStatus('error');
             fallbackMockData();
+        } finally {
+            setIsGenerating(false);
         }
-        setIsGenerating(false);
     };
 
     const handleFileUpload = (e) => {
@@ -64,29 +98,46 @@ const Dashboard = () => {
         setScenarios([]);
         setTraceability([]);
         try {
+            await waitForBackend({ attempts: 4, intervalMs: 400 });
             const res = await uploadPrdFile(fileToUpload);
+            setBackendStatus('ok');
             setGroomingReport(res.grooming_report || null);
             setScenarios(res.scenarios || []);
             setTraceability(res.traceability || []);
         } catch (error) {
             console.error(error);
+            setBackendStatus('error');
             fallbackMockData();
+        } finally {
+            setIsGenerating(false);
         }
-        setIsGenerating(false);
     };
 
     const fallbackMockData = () => {
+        // Do not inject fake login/JWT scenarios — that hid real API failures and looked like a "stuck" AI.
         setGroomingReport({
             is_ready_for_testing: false,
-            overall_score: 65,
-            issues: [{ issue_type: "missing_detail", description: "Vague error handling.", suggestion: "Add explicit HTTP codes to the requirement rules." }]
+            overall_score: 0,
+            issues: [{
+                issue_type: "missing_detail",
+                description: "Could not reach the backend or the request failed.",
+                suggestion: "Start the API on port 8001 (run backend/start_backend.cmd), open http://127.0.0.1:8001/health, restart npm run dev, then retry.",
+            }],
         });
-        setScenarios([
-            { id: 1, title: 'Successful Login (API 200 OK)', type: 'api', description: 'Verify API returns JWT.', risk: 'P0', isNegative: false, smoke_test: true, prerequisites: 'User is registered.', steps: ['Send POST /login', 'Check response code'], expected_result: '200 OK with token', test_data: '{"email":"x","pass":"y"}' },
-            { id: 2, title: 'SQL Injection Username', type: 'negative', description: 'Attack auth flow.', risk: 'P0', isNegative: true, smoke_test: true, prerequisites: 'None', steps: ['Enter injection payload', 'Submit'], expected_result: '400 Bad Request', test_data: "' OR 1=1 --" },
-            { id: 3, title: 'Accessibility Aria-labels', type: 'accessibility', description: 'Check contrast & labels.', risk: 'P3', isNegative: false, smoke_test: false }
-        ]);
+        setScenarios([]);
         setTraceability([]);
+    };
+
+    const handleRecheckBackend = async () => {
+        setIsRecheckingBackend(true);
+        try {
+            await waitForBackend({ attempts: 10, intervalMs: 500 });
+            setBackendStatus('ok');
+        } catch {
+            setBackendStatus('error');
+        } finally {
+            setIsRecheckingBackend(false);
+        }
     };
 
     const handleCheckUpdates = async () => {
@@ -107,10 +158,65 @@ const Dashboard = () => {
         setIsCheckingUpdates(false);
     };
 
-    const handleApplySuggestion = (suggestion) => {
-        setSourceData(prev => prev + (prev.trim() ? "\n\n" : "") + "[AI Requirement Patch]: " + suggestion);
-        setSourceType('text'); // switch to text tab to show the update
-    };
+    const handleApplySuggestion = useCallback((issue) => {
+        const suggestion = (issue?.suggestion ?? '').trim();
+        const description = (issue?.description ?? '').trim();
+        const issueType = (issue?.issue_type ?? 'note').replace(/_/g, ' ');
+
+        if (!suggestion) {
+            setPatchFeedback({ variant: 'warning', text: 'This issue has no suggestion text to apply.' });
+            return;
+        }
+
+        // These are setup hints, not PRD requirements — don't paste into the document.
+        const isEnvOrBackendHint =
+            /\bOPENAI_API_KEY\b|\bGEMINI_API_KEY\b|\b\.env\b|uvicorn|localhost:8001|localhost:8000|backend\//i.test(
+                suggestion + ' ' + description
+            );
+
+        if (isEnvOrBackendHint) {
+            setSourceType('text');
+            setPatchFeedback({
+                variant: 'info',
+                text: 'That item is about backend setup, not PRD wording. Add OPENAI_API_KEY (or GEMINI_API_KEY) to backend/.env, restart the API, then run Analyze again.',
+            });
+            setTimeout(() => {
+                prdTextareaRef.current?.focus();
+                ingestionCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 0);
+            return;
+        }
+
+        const header = `### [AI suggestion — ${issueType}]`;
+        const body = [description && `Context: ${description}`, suggestion].filter(Boolean).join('\n');
+        const block = `${header}\n${body}`;
+
+        setSourceType('text');
+        setSourceData((prev) => {
+            const base = (prev ?? '').trimEnd();
+            return base ? `${base}\n\n${block}` : block;
+        });
+
+        setPatchFeedback({
+            variant: 'success',
+            text: 'Suggestion appended to your PRD under Raw Text. Review it, then click Analyze again if you want new test cases.',
+        });
+
+        // TabsContent for "text" mounts after state update; wait a tick so ref exists.
+        setTimeout(() => {
+            ingestionCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const el = prdTextareaRef.current;
+            if (el) {
+                el.focus();
+                const len = el.value.length;
+                try {
+                    el.setSelectionRange(len, len);
+                } catch {
+                    /* ignore */
+                }
+            }
+        }, 80);
+    }, []);
 
     const handleSyncJira = async () => alert("Syncing to Jira / Xray...");
     const handleExport = async () => alert("Exporting Self-Healing Playwright Scripts...");
@@ -143,6 +249,39 @@ const Dashboard = () => {
 
     return (
         <div className="container mx-auto p-6 max-w-7xl">
+            {backendStatus === 'error' && (
+                <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+                    <p className="font-semibold">Backend API is not reachable</p>
+                    <p className="mt-1 text-red-800">
+                        Start FastAPI on port <code className="rounded bg-red-100 px-1">8001</code> (avoids conflicts with other apps on 8000), then refresh this page.
+                        Double-click <code className="rounded bg-red-100 px-1">backend/start_backend.cmd</code> or run:
+                    </p>
+                    <pre className="mt-2 overflow-x-auto rounded bg-red-100/80 p-2 text-xs text-red-950">
+{`cd backend
+uvicorn main:app --reload --host 127.0.0.1 --port 8001`}
+                    </pre>
+                    <p className="mt-2 text-red-800">
+                        Windows shortcut: double-click <code className="rounded bg-red-100 px-1">backend/start_backend.cmd</code> in your project folder.
+                    </p>
+                    <p className="mt-2 text-red-800">
+                        Ensure <code className="rounded bg-red-100 px-1">OPENAI_API_KEY</code> is set in <code className="rounded bg-red-100 px-1">backend/.env</code> for AI-generated test cases.
+                    </p>
+                    <p className="mt-2 text-red-800">
+                        Easiest: from the <code className="rounded bg-red-100 px-1">frontend</code> folder run <code className="rounded bg-red-100 px-1">npm install</code> once, then{' '}
+                        <code className="rounded bg-red-100 px-1">npm run dev:stack</code> to start API + UI together.
+                    </p>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="mt-3 border-red-300 text-red-900 hover:bg-red-100"
+                        disabled={isRecheckingBackend}
+                        onClick={handleRecheckBackend}
+                    >
+                        {isRecheckingBackend ? 'Checking…' : 'Retry connection'}
+                    </Button>
+                </div>
+            )}
             <div className="flex justify-between items-center mb-8">
                 <div>
                     <h1 className="text-3xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
@@ -164,7 +303,28 @@ const Dashboard = () => {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 {/* Left Column (Side-by-Side) */}
                 <div className="lg:col-span-1 space-y-6">
-                    <Card className="border-indigo-100 shadow-md">
+                    {patchFeedback && (
+                        <div
+                            role="status"
+                            className={`rounded-lg border px-4 py-3 text-sm ${
+                                patchFeedback.variant === 'success'
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                                    : patchFeedback.variant === 'warning'
+                                      ? 'border-amber-200 bg-amber-50 text-amber-900'
+                                      : 'border-blue-200 bg-blue-50 text-blue-900'
+                            }`}
+                        >
+                            {patchFeedback.text}
+                            <button
+                                type="button"
+                                className="ml-3 text-xs font-semibold underline opacity-80 hover:opacity-100"
+                                onClick={() => setPatchFeedback(null)}
+                            >
+                                Dismiss
+                            </button>
+                        </div>
+                    )}
+                    <Card ref={ingestionCardRef} className="border-indigo-100 shadow-md">
                         <CardHeader className="bg-indigo-50/50">
                             <CardTitle>Smart Ingestion</CardTitle>
                             <CardDescription>Upload PRDs, paste text, or link Jira.</CardDescription>
@@ -176,8 +336,10 @@ const Dashboard = () => {
                                     <TabsTrigger value="jira" className="text-xs">Jira Link</TabsTrigger>
                                     <TabsTrigger value="file" className="text-xs">File Upload</TabsTrigger>
                                 </TabsList>
-                                <TabsContent value="text" className="space-y-4">
+                                <TabsContent value="text" className="space-y-4" forceMount>
                                     <Textarea
+                                        ref={prdTextareaRef}
+                                        id="spec2test-prd-textarea"
                                         placeholder="Enter PRD to analyze..."
                                         className="min-h-[200px]"
                                         value={sourceData}
@@ -204,7 +366,12 @@ const Dashboard = () => {
                             <Button
                                 className="w-full mt-6 gap-2 bg-slate-900 hover:bg-slate-800 text-white"
                                 onClick={sourceType === 'file' ? handleGenerateFromFile : handleGenerate}
-                                disabled={isGenerating || (sourceType === 'file' ? !fileToUpload : !sourceData)}
+                                disabled={
+                                    isGenerating
+                                    || (sourceType === 'file'
+                                        ? !fileToUpload
+                                        : !String(sourceData).trim())
+                                }
                             >
                                 {isGenerating ? "Running TestOps Engine..." : "Analyze & Generate Testcases"}
                             </Button>
@@ -229,7 +396,8 @@ const Dashboard = () => {
 
                 {/* Right Column (Side-by-Side) */}
                 <div className="lg:col-span-1 overflow-hidden">
-                    {scenarios.length === 0 && !isGenerating ? (
+                    {/* Show results whenever we have scenarios, are loading, or have a grooming report (e.g. API error with 0 scenarios). */}
+                    {scenarios.length === 0 && !isGenerating && !groomingReport ? (
                         <div className="h-full min-h-[400px] border-2 border-dashed border-slate-200 rounded-lg flex flex-col items-center justify-center text-slate-400 space-y-4 p-8 bg-slate-50/50">
                             <CheckCircle2 className="h-16 w-16 text-slate-300" />
                             <div className="text-center">
@@ -343,7 +511,9 @@ const Dashboard = () => {
                                         ))}
                                         {filteredScenarios.length === 0 && (
                                             <div className="text-center p-8 text-slate-500 border border-dashed rounded-lg bg-slate-50">
-                                                No scenarios match your active filters.
+                                                {scenarios.length === 0
+                                                    ? "No test cases yet. If the red banner above appears, start the backend and retry. Otherwise click Analyze again."
+                                                    : "No scenarios match your active filters."}
                                             </div>
                                         )}
                                     </div>

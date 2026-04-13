@@ -3,25 +3,44 @@ import { Database, Loader2, Download, Copy, Check } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { generateTestDataAsync } from '../lib/api';
+import { generateTestDataAsync, waitForBackend } from '../lib/api';
+
+/** Legacy v1 API returned this fixed snippet regardless of type/count — means stale uvicorn. */
+const isLegacyMockTable = (text) =>
+    typeof text === 'string' &&
+    text.includes('Mock Data Table') &&
+    text.includes('| Type | Value | Status |') &&
+    text.includes('test@spec2test.com');
+
+/** JSON may coerce numbers; avoid false "outdated" warnings. */
+const isGeneratorV2Meta = (m) => Number(m?.generator_version) === 2;
 
 const TestDataGenerator = () => {
     const [dataType, setDataType] = useState('credit_card');
     const [count, setCount] = useState('50');
     const [result, setResult] = useState('');
+    const [meta, setMeta] = useState(null);
     const [isGenerating, setIsGenerating] = useState(false);
     const [copied, setCopied] = useState(false);
 
     const handleGenerate = async () => {
         setIsGenerating(true);
         setResult('');
+        setMeta(null);
         try {
-            const res = await generateTestDataAsync(dataType, parseInt(count));
-            setResult(res.table);
+            await waitForBackend({ attempts: 4, intervalMs: 400 });
+            const res = await generateTestDataAsync(dataType, parseInt(count, 10));
+            const table = res?.table ?? res?.data ?? '';
+            const md = typeof table === 'string' ? table : JSON.stringify(table, null, 2);
+            setResult(md);
+            setMeta(res?.meta ?? null);
         } catch (e) {
-            setResult("Error generating data.");
+            setResult(
+                `**Error**\n\nCould not reach the API or generation failed. Run backend/start_backend.cmd (port 8001), restart npm run dev, then try again.\n\n_${e?.message || String(e)}_`
+            );
+        } finally {
+            setIsGenerating(false);
         }
-        setIsGenerating(false);
     };
 
     const copyToClipboard = () => {
@@ -78,7 +97,29 @@ const TestDataGenerator = () => {
                 </div>
 
                 {result && (
-                    <div className="mt-6 border border-slate-700 rounded-md relative overflow-hidden bg-slate-900 shadow-inner">
+                    <div className="mt-6 space-y-3">
+                        {isLegacyMockTable(result) && (
+                            <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                                <p className="font-semibold">Old API still running (fixed email mock)</p>
+                                <p className="mt-1">
+                                    Requests are hitting an <strong>old API</strong> (often something still on port <code className="rounded bg-amber-100 px-1">8000</code>).
+                                    This app uses <code className="rounded bg-amber-100 px-1">8001</code>: run <code className="rounded bg-amber-100 px-1">backend/start_backend.cmd</code>,{' '}
+                                    stop and restart <code className="rounded bg-amber-100 px-1">npm run dev</code> so the proxy updates, then Generate again.
+                                </p>
+                            </div>
+                        )}
+                        {meta && !isLegacyMockTable(result) && isGeneratorV2Meta(meta) && (
+                            <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                                <span className="font-semibold text-slate-800">API</span>
+                                {' · '}
+                                type <code className="rounded bg-white px-1">{meta.data_type}</code>
+                                {' · '}
+                                rows <code className="rounded bg-white px-1">{meta.rows_requested}</code>
+                                {' · '}
+                                engine <code className="rounded bg-white px-1">{meta.engine}</code>
+                            </div>
+                        )}
+                    <div className="border border-slate-700 rounded-md relative overflow-hidden bg-slate-900 shadow-inner">
                         <div className="flex justify-between items-center bg-slate-800 px-4 py-2 border-b border-slate-700">
                             <span className="text-xs text-slate-300 font-mono tracking-wider uppercase">Generated Markdown Table</span>
                             <Button variant="ghost" size="sm" onClick={copyToClipboard} className="h-8 text-slate-300 hover:text-white hover:bg-slate-700">
@@ -89,6 +130,7 @@ const TestDataGenerator = () => {
                         <div className="p-4 overflow-auto text-green-400 font-mono text-sm whitespace-pre max-h-[400px] custom-scrollbar">
                             {result}
                         </div>
+                    </div>
                     </div>
                 )}
             </CardContent>

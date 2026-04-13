@@ -1,5 +1,6 @@
 fastapi
 uvicorn
+openai
 google-generativeai
 pydantic
 python-dotenv
@@ -10,6 +11,7 @@ pytest-asyncio
 PyPDF2
 python-docx
 python-multipart
+playwright
 langchain
 langchain-text-splitters
 pandas

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { AlertCircle, FileWarning, CheckCircle, Info } from "lucide-react";
 
 const GroomingReport = ({ report, onApplySuggestion }) => {
@@ -63,12 +64,15 @@ const GroomingReport = ({ report, onApplySuggestion }) => {
                                             <span className="font-semibold not-italic mr-1">AI Suggestion:</span> {issue.suggestion}
                                         </div>
                                         {onApplySuggestion && (
-                                            <button
-                                                className="bg-white border border-indigo-200 text-indigo-600 hover:bg-indigo-50 px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shadow-sm transition-colors"
-                                                onClick={() => onApplySuggestion(issue.suggestion)}
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                className="shrink-0 border-indigo-200 text-indigo-600 hover:bg-indigo-50"
+                                                onClick={() => onApplySuggestion(issue)}
                                             >
                                                 Apply AI Suggestion
-                                            </button>
+                                            </Button>
                                         )}
                                     </div>
                                 </div>
