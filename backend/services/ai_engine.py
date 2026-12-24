@@ -73,11 +73,11 @@ You MUST output your response in raw JSON format matching this structure EXACTLY
 
 def generate_test_scenarios(prd_text: str) -> Dict[str, Any]:
     if not api_key:
-        return _get_mock_data()
+        raise RuntimeError("Configure GEMINI_API_KEY before generating AI scenarios")
 
     try:
         model = genai.GenerativeModel(
-            model_name="gemini-1.5-pro",
+            model_name=os.getenv("GEMINI_MODEL", "gemini-1.5-pro"),
             system_instruction=SYSTEM_INSTRUCTION
         )
         response = model.generate_content(
@@ -92,46 +92,14 @@ def generate_test_scenarios(prd_text: str) -> Dict[str, Any]:
             
         return json.loads(resp_text)
     except Exception as e:
-        print(f"Error generating scenarios from Gemini: {e}")
-        return _get_mock_data()
+        raise RuntimeError("Scenario generation failed") from e
 
-
-def _get_mock_data() -> Dict[str, Any]:
-    return {
-        "grooming_report": {
-            "is_ready_for_testing": False,
-            "overall_score": 65,
-            "issues": [
-                {
-                    "issue_type": "missing_detail",
-                    "description": "The PRD mentions 'valid email' but does not specify the exact regex or validation library.",
-                    "suggestion": "Specify if standard RFC 5322 regex should be used, or if domains are restricted."
-                },
-                {
-                    "issue_type": "ambiguity",
-                    "description": "Timeout behavior for the login API is not defined.",
-                    "suggestion": "Define standard timeout (e.g., 5 seconds) and the exact error message to display."
-                }
-            ]
-        },
-        "scenarios": [
-            { "id": 1, "title": "Successful Login (API 200 OK)", "type": "api", "description": "Verify API returns JWT token on valid credentials.", "risk": "P0", "isNegative": False, "smoke_test": True, "test_data": "{\"email\": \"tester@spec2test.com\", \"password\": \"StroNg!123\"}" },
-            { "id": 2, "title": "UI Successful Login", "type": "positive", "description": "User enters valid email and password and clicks submit.", "risk": "P1", "isNegative": False, "smoke_test": True, "test_data": "tester@spec2test.com" },
-            { "id": 3, "title": "SQL Injection in username", "type": "negative", "description": "Attempt authentication bypass using SQL injection.", "risk": "P0", "isNegative": True, "smoke_test": True, "test_data": "' OR 1=1 --" },
-            { "id": 4, "title": "Age boundary (17)", "type": "bva", "description": "User enters 17 in the age field.", "risk": "P2", "isNegative": True, "smoke_test": False, "test_data": "17" },
-            { "id": 5, "title": "Aria-labels on inputs", "type": "accessibility", "description": "Verify screen readers can read the login form inputs based on WCAG 2.2.", "risk": "P3", "isNegative": False, "smoke_test": False, "test_data": None }
-        ],
-        "traceability": [
-            { "requirement": "User Authentication API", "scenarios": [ { "id": 1, "title": "Successful Login (API 200 OK)", "type": "api", "risk": "P0", "smoke_test": True, "description": "Verify API returns JWT token." }, { "id": 3, "title": "SQL Injection in username", "type": "negative", "risk": "P0", "smoke_test": True, "description": "Attempt authentication bypass using SQL injection." } ] },
-            { "requirement": "Login UI & Accessibility", "scenarios": [ { "id": 2, "title": "UI Successful Login", "type": "positive", "risk": "P1", "smoke_test": True, "description": "User enters valid email and password and clicks submit." }, { "id": 5, "title": "Aria-labels on inputs", "type": "accessibility", "risk": "P3", "smoke_test": False, "description": "Verify screen readers can read the login form inputs." } ] }
-        ]
-    }
 
 def qa_chat(message: str, history: list, context: str) -> str:
     if not api_key: return f"Mock AI Response: Set API key to use Chatbot. Context received: {len(context)} chars."
     try:
         model = genai.GenerativeModel(
-            model_name="gemini-1.5-pro",
+            model_name=os.getenv("GEMINI_MODEL", "gemini-1.5-pro"),
             system_instruction="You are a Senior QA Architect Chatbot with 15+ years experience. You assist testers with creating test data, edge cases, and security risks. You analyze the user's provided PRD project context to give specific, highly technical answers."
         )
         prompt = f"[CURRENT PROJECT CONTEXT]\n{context}\n\n[CHAT HISTORY]\n"
@@ -149,7 +117,7 @@ def generate_test_data(data_type: str, count: int) -> str:
         return "Mock Data Table\n| Type | Value | Status |\n|---|---|---|\n| Email | test@spec2test.com | Valid |\n| Email | bad@com | Invalid |"
     try:
         model = genai.GenerativeModel(
-            model_name="gemini-1.5-pro",
+            model_name=os.getenv("GEMINI_MODEL", "gemini-1.5-pro"),
             system_instruction="You are a Synthetic Test Data Generator. You output ONLY a Markdown table containing the realistic synthetic data requested. Include valid, invalid, and edge-case values."
         )
         prompt = f"Generate a detailed markdown table containing exactly {count} rows of test data for: {data_type}. Include columns for Value, Type (Valid/Invalid/Edge Case), and Reason."
@@ -162,7 +130,7 @@ def generate_qa_docs(doc_type: str, context: str) -> str:
     if not api_key: return f"Mock Document generated for {doc_type}."
     try:
         model = genai.GenerativeModel(
-            model_name="gemini-1.5-pro",
+            model_name=os.getenv("GEMINI_MODEL", "gemini-1.5-pro"),
             system_instruction="You are a QA Lead writing official QA documentation. Output only formatted Markdown."
         )
         prompt = f"Write a comprehensive {doc_type} based on the following project context:\n\n{context}"
@@ -179,7 +147,7 @@ def compare_prd_versions(old_prd: str, new_prd: str, existing_scenarios: list) -
         }
     try:
         model = genai.GenerativeModel(
-            model_name="gemini-1.5-pro",
+            model_name=os.getenv("GEMINI_MODEL", "gemini-1.5-pro"),
             system_instruction="""You are an AI Test Maintenance Engine.
 Compare 'Old PRD' and 'New PRD'. Identify what changed.
 Then, review the 'Existing Scenarios' and output a JSON with an analysis string and a list of impacted scenario IDs that need to be updated.

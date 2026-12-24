@@ -13,8 +13,8 @@ app = FastAPI(title="Spec2Test API", version="1.0.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=os.getenv("FRONTEND_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(","),
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -29,26 +29,27 @@ def health_check():
 
 @app.post("/api/generate-scenarios", response_model=GenerationResponse)
 def generate_scenarios_endpoint(request: GenerationRequest):
+    if request.type not in ("text", "prd_text") or not request.data.strip():
+        raise HTTPException(status_code=422, detail="Paste nonempty requirement text.")
     try:
-        # Mocking getting PRD from Jira if it's a jira_link
-        prd_text = request.data
-        if request.type == 'jira_link':
-            prd_text = f"Simulated user story extracted from: {request.data}\nAs a user, I want to log in so I can access my dashboard."
-            
-        result = generate_test_scenarios(prd_text)
-        return result
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        return generate_test_scenarios(request.data)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 @app.post("/api/upload-prd", response_model=GenerationResponse)
 async def upload_prd_endpoint(file: UploadFile = File(...)):
     try:
-        contents = await file.read()
+        contents = await file.read(5 * 1024 * 1024 + 1)
+        if len(contents) > 5 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Maximum file size is 5 MiB.")
         prd_text = parse_file_content(file.filename, contents)
-        result = generate_test_scenarios(prd_text)
-        return result
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        return generate_test_scenarios(prd_text)
+    except HTTPException:
+        raise
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="Unable to read this document.") from exc
 
 @app.post("/api/sync-jira")
 def sync_jira_endpoint(request: ExportRequest):

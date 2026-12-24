@@ -1,0 +1,38 @@
+.specbar,.studio,.labnote {font:15px/1.55 system-ui,sans-serif;color:#172842}
+.specbar,.sp-row {display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.specbar {background:#11253f;color:white;padding:14px 5vw;gap:8px}
+.specbar strong {font-size:21px;margin-right:auto;letter-spacing:-.7px}
+.specbar button,.studio button {cursor:pointer;border-radius:9px;padding:9px 14px;font-weight:600}
+.specbar button[aria-pressed=true] {background:#294667;color:#96f4db}
+.studio {background:#f4f7fb;min-height:100vh;padding:30px max(4vw, calc((100vw - 1200px)/2));overflow-wrap:anywhere}
+.sp-row {justify-content:space-between;margin-bottom:16px}
+.studio h1 {font-size:32px;letter-spacing:-1px;font-weight:750}
+.studio h2 {font-size:21px;font-weight:700}
+.sp-grid {display:grid;grid-template-columns:minmax(260px,30%) minmax(0,1fr);align-items:start;gap:24px}
+.studio aside,.studio section,.labnote {background:white;border:1px solid #dde5ee;border-radius:16px;padding:24px;min-width:0}
+.studio label {display:block;font-size:14px;font-weight:600;margin:12px 0}
+.studio input,.studio textarea,.studio select {display:block;background:white;border:1px solid #b9c9d9;border-radius:8px;padding:10px;width:100%;margin-top:5px;font:400 15px/1.5 system-ui}
+.studio .sp-row select {width:auto}
+.studio small {color:#526582;font-size:13px}
+.studio form,.studio article {margin-top:22px;border-top:1px solid #e1e8ef;padding-top:18px}
+.studio button {background:#175ccc;color:white}
+.studio form button {width:100%;margin-top:18px}
+.studio button:hover {background:#103e98}
+.studio progress {width:100%;accent-color:#007465;height:10px}
+.studio h3 {font-weight:650;margin-bottom:12px}
+.studio b {color:#175ccc;margin-right:8px}
+.studio summary {cursor:pointer;padding:12px 8px}
+.studio details {border-bottom:1px solid #eef2f6}
+.studio summary:hover,.studio details[open] {background:#f6f9fd}
+.studio details label {padding:0 12px 10px}
+.studio summary span {float:right;margin-left:6px;background:#e9eef5;border-radius:18px;font-size:12px;font-weight:600;padding:2px 10px}
+.studio [data-state=Passed] {background:#ccf6e6;color:#006142}
+.studio [data-state=Failed],.studio [role=alert] {background:#ffe6e8;color:#982337}
+.studio [data-state=Blocked] {background:#fff1cc;color:#794707}
+@media(max-width:760px){
+  .sp-grid {grid-template-columns:minmax(0,1fr)}
+  .studio section,.studio aside {padding:16px}
+  .specbar button {padding:7px;font-size:13px}
+  .specbar strong {font-size:17px}
+  .studio input,.studio textarea,.studio select {font-size:16px}
+}

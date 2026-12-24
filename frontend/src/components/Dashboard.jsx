@@ -3,12 +3,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { PlayCircle, FileText, Bug, CheckCircle2, AlertTriangle, Download, Code2, Database, UploadCloud } from "lucide-react";
-import { motion } from "framer-motion";
+import { motion as Motion } from "framer-motion";
 import ScenarioToggle from './ScenarioToggle';
 import TraceabilityMatrix from './TraceabilityMatrix';
 import GroomingReport from './GroomingReport';
@@ -17,9 +16,11 @@ import TestDataGenerator from './TestDataGenerator';
 import DocsGenerator from './DocsGenerator';
 import VisualAudit from './VisualAudit';
 import RegressionEngine from './RegressionEngine';
-import { generateScenarios, syncToJira, reportBug, exportTests, uploadPrdFile, comparePrd } from '../lib/api';
+import { generateScenarios, exportTests, uploadPrdFile, comparePrd } from '../lib/api';
 
 const Dashboard = () => {
+    const [errorMessage, setErrorMessage] = useState('');
+    const [baseline, setBaseline] = useState('');
     const [sourceType, setSourceType] = useState('text');
     const [sourceData, setSourceData] = useState('');
     const [fileToUpload, setFileToUpload] = useState(null);
@@ -36,18 +37,23 @@ const Dashboard = () => {
 
     const handleGenerate = async () => {
         if (!sourceData.trim()) return;
+        setErrorMessage('');
         setIsGenerating(true);
+        setBaseline('');
+        setTraceability([]);
+        setUpdateAnalysis('');
         setGroomingReport(null);
         setScenarios([]);
         setTraceability([]);
         try {
-            const res = await generateScenarios(sourceType, sourceData);
+            const res = await generateScenarios('prd_text', sourceData);
+            setBaseline(sourceData);
             setGroomingReport(res.grooming_report || null);
             setScenarios(res.scenarios || []);
             setTraceability(res.traceability || []);
         } catch (error) {
             console.error(error);
-            fallbackMockData();
+            setErrorMessage('Generation unavailable. Check the API server and model settings, or use Test planner for local drafts.');
         }
         setIsGenerating(false);
     };
@@ -59,7 +65,11 @@ const Dashboard = () => {
 
     const handleGenerateFromFile = async () => {
         if (!fileToUpload) return;
+        setErrorMessage('');
         setIsGenerating(true);
+        setBaseline('');
+        setTraceability([]);
+        setUpdateAnalysis('');
         setGroomingReport(null);
         setScenarios([]);
         setTraceability([]);
@@ -70,23 +80,9 @@ const Dashboard = () => {
             setTraceability(res.traceability || []);
         } catch (error) {
             console.error(error);
-            fallbackMockData();
+            setErrorMessage('Generation unavailable. Check the API server and model settings, or use Test planner for local drafts.');
         }
         setIsGenerating(false);
-    };
-
-    const fallbackMockData = () => {
-        setGroomingReport({
-            is_ready_for_testing: false,
-            overall_score: 65,
-            issues: [{ issue_type: "missing_detail", description: "Vague error handling.", suggestion: "Add explicit HTTP codes to the requirement rules." }]
-        });
-        setScenarios([
-            { id: 1, title: 'Successful Login (API 200 OK)', type: 'api', description: 'Verify API returns JWT.', risk: 'P0', isNegative: false, smoke_test: true, prerequisites: 'User is registered.', steps: ['Send POST /login', 'Check response code'], expected_result: '200 OK with token', test_data: '{"email":"x","pass":"y"}' },
-            { id: 2, title: 'SQL Injection Username', type: 'negative', description: 'Attack auth flow.', risk: 'P0', isNegative: true, smoke_test: true, prerequisites: 'None', steps: ['Enter injection payload', 'Submit'], expected_result: '400 Bad Request', test_data: "' OR 1=1 --" },
-            { id: 3, title: 'Accessibility Aria-labels', type: 'accessibility', description: 'Check contrast & labels.', risk: 'P3', isNegative: false, smoke_test: false }
-        ]);
-        setTraceability([]);
     };
 
     const handleCheckUpdates = async () => {
@@ -94,15 +90,17 @@ const Dashboard = () => {
         setIsCheckingUpdates(true);
         setUpdateAnalysis('');
         try {
-            // Simulated older PRD for demo if actual history isn't saved, 
-            // but normally we'd compare saved PRD vs new text.
-            const oldPrd = "Old requirements version...";
-            const res = await comparePrd(oldPrd, sourceData, scenarios);
+            if (!baseline) {
+                setUpdateAnalysis('Generate cases from text before comparing changes.');
+                setIsCheckingUpdates(false);
+                return;
+            }
+            const res = await comparePrd(baseline, sourceData, scenarios);
             setUpdateAnalysis(res.analysis);
             // Optionally highlight impacted scenarios here
         } catch (error) {
             console.error(error);
-            setUpdateAnalysis("Mock Analysis: The Diff Engine noticed that the timeout requirement was updated. Test Case #1 needs to be modified.");
+            setUpdateAnalysis('Could not compare these versions. Check the API connection.');
         }
         setIsCheckingUpdates(false);
     };
@@ -112,8 +110,20 @@ const Dashboard = () => {
         setSourceType('text'); // switch to text tab to show the update
     };
 
-    const handleSyncJira = async () => alert("Syncing to Jira / Xray...");
-    const handleExport = async () => alert("Exporting Self-Healing Playwright Scripts...");
+    const handleExport = async () => {
+        setErrorMessage('');
+        try {
+            const {code} = await exportTests(scenarios, 'playwright');
+            if (!code) throw new Error('Empty export');
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(new Blob([code], {type:'text/plain'}));
+            link.download = 'draft.spec.js';
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        } catch {
+            setErrorMessage('Export failed. Check the API connection.');
+        }
+    };
 
     let filteredScenarios = scenarios.filter(s => {
         if (filterType === 'all') return true;
@@ -143,7 +153,8 @@ const Dashboard = () => {
 
     return (
         <div className="container mx-auto p-6 max-w-7xl">
-            <div className="flex justify-between items-center mb-8">
+            {errorMessage && <p role="alert" className="mb-3 text-red-700">{errorMessage}</p>}
+            <div className="flex flex-wrap justify-between items-center mb-8">
                 <div>
                     <h1 className="text-3xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
                         <CheckCircle2 className="h-8 w-8 text-blue-600" />
@@ -153,11 +164,9 @@ const Dashboard = () => {
                 </div>
                 <div className="flex gap-3">
                     <Button variant="outline" className="gap-2" onClick={handleExport} disabled={scenarios.length === 0}>
-                        <Download className="h-4 w-4" /> Export Playwright
+                        <Download className="h-4 w-4" /> Export Playwright draft
                     </Button>
-                    <Button className="gap-2 bg-indigo-600 hover:bg-indigo-700 text-white" onClick={handleSyncJira} disabled={scenarios.length === 0}>
-                        <FileText className="h-4 w-4" /> Link to Jira Xray
-                    </Button>
+                    
                 </div>
             </div>
 
@@ -171,9 +180,9 @@ const Dashboard = () => {
                         </CardHeader>
                         <CardContent className="pt-6">
                             <Tabs value={sourceType} onValueChange={setSourceType} className="w-full">
-                                <TabsList className="grid w-full grid-cols-3 mb-4">
+                                <TabsList className="grid w-full grid-cols-2 mb-4">
                                     <TabsTrigger value="text" className="text-xs">Raw Text</TabsTrigger>
-                                    <TabsTrigger value="jira" className="text-xs">Jira Link</TabsTrigger>
+                                    
                                     <TabsTrigger value="file" className="text-xs">File Upload</TabsTrigger>
                                 </TabsList>
                                 <TabsContent value="text" className="space-y-4">
@@ -184,13 +193,7 @@ const Dashboard = () => {
                                         onChange={(e) => setSourceData(e.target.value)}
                                     />
                                 </TabsContent>
-                                <TabsContent value="jira" className="space-y-4">
-                                    <Input
-                                        placeholder="https://jira.com/browse/PROJ-1"
-                                        value={sourceData}
-                                        onChange={(e) => setSourceData(e.target.value)}
-                                    />
-                                </TabsContent>
+                                
                                 <TabsContent value="file" className="space-y-4">
                                     <div className="border-2 border-dashed border-indigo-200 rounded-lg p-8 flex flex-col items-center justify-center text-slate-500 bg-indigo-50/30 hover:bg-indigo-50 transition-colors cursor-pointer relative h-[200px]">
                                         <UploadCloud className="h-10 w-10 mb-2 text-indigo-400" />
@@ -218,10 +221,10 @@ const Dashboard = () => {
                             </Button>
 
                             {updateAnalysis && (
-                                <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-4 p-4 bg-orange-50 border border-orange-200 rounded-md text-sm text-orange-800">
+                                <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-4 p-4 bg-orange-50 border border-orange-200 rounded-md text-sm text-orange-800">
                                     <AlertTriangle className="w-4 h-4 inline mr-2 text-orange-600" />
                                     {updateAnalysis}
-                                </motion.div>
+                                </Motion.div>
                             )}
                         </CardContent>
                     </Card>
@@ -273,7 +276,7 @@ const Dashboard = () => {
 
                                     <div className="space-y-4 h-[600px] overflow-y-auto pr-2 pb-8 custom-scrollbar">
                                         {filteredScenarios.map((scenario, index) => (
-                                            <motion.div
+                                            <Motion.div
                                                 key={scenario.id}
                                                 initial={{ opacity: 0, x: 20 }}
                                                 animate={{ opacity: 1, x: 0 }}
@@ -339,7 +342,7 @@ const Dashboard = () => {
                                                         </div>
                                                     </CardContent>
                                                 </Card>
-                                            </motion.div>
+                                            </Motion.div>
                                         ))}
                                         {filteredScenarios.length === 0 && (
                                             <div className="text-center p-8 text-slate-500 border border-dashed rounded-lg bg-slate-50">
