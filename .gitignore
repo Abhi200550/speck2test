@@ -1,0 +1,6 @@
+
+
+# Local settings and shared configuration templates
+.env
+.env.*
+!.env.example

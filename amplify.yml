@@ -1,0 +1,16 @@
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - nvm install 24
+        - nvm use 24
+        - npm ci --ignore-scripts --no-audit --no-fund --prefix frontend
+    build:
+      commands:
+        - npm run build --prefix frontend
+        - test -s frontend/dist/index.html
+  artifacts:
+    baseDirectory: frontend/dist
+    files:
+      - '**/*'
