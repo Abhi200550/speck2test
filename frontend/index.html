@@ -4,8 +4,28 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Spec2Test | Test planner</title>
+    <meta name="description" content="Turn short requirements into editable manual test cases in your browser." />
+    <meta name="theme-color" content="#40348c" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%2340348c'/%3E%3Ctext x='20' y='27' font-family='sans-serif' font-weight='bold' font-size='19' text-anchor='middle' fill='white'%3EST%3C/text%3E%3C/svg%3E" />
+    <style>
+      :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+        outline: 3px solid #2563eb;
+        outline-offset: 3px;
+        box-shadow: 0 0 0 3px white;
+      }
+      @media (pointer: coarse) and (max-width: 768px) {
+        :where(input, select, textarea):not([type="checkbox"], [type="radio"], [type="range"]) {
+          font-size: max(16px, 1em);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html:focus-within, html { scroll-behavior: auto !important; }
+        :where(a, button, input, select, textarea) { transition-duration: 0s !important; }
+      }
+    </style>
   </head>
   <body>
+    <noscript>Enable JavaScript to use Spec2Test.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
