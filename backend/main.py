@@ -8,8 +8,28 @@ from services.file_parser import parse_file_content
 from services.visual_audit import run_visual_audit
 from services.regression_engine import log_test_run, get_regression_stats
 import os
+import secrets
+import base64
+from fastapi.responses import JSONResponse
 
 app = FastAPI(title="Spec2Test API", version="1.0.0")
+
+@app.middleware("http")
+async def owner_only(request, call_next):
+    if os.getenv("APP_ENV") != "local" and request.url.path != "/health":
+        password = os.getenv("SPEC2TEST_PASSWORD", "")
+        if len(password) < 20:
+            return JSONResponse({"detail": "Owner access not configured"}, status_code=503)
+        expected = b"Basic " + base64.b64encode(("owner:" + password).encode())
+        if not secrets.compare_digest(request.headers.get("authorization", "").encode(), expected):
+            return JSONResponse({"detail": "Sign in required"}, status_code=401,
+                                headers={"WWW-Authenticate": 'Basic realm="Spec2Test"'})
+        if request.url.path.rstrip("/") == "/api/visual-audit":
+            return JSONResponse({"detail": "Local use only"}, status_code=403)
+        origin = request.headers.get("origin")
+        if request.method == "POST" and origin and origin not in os.getenv("FRONTEND_ORIGINS", "").split(","):
+            return JSONResponse({"detail": "Origin rejected"}, status_code=403)
+    return await call_next(request)
 
 app.add_middleware(
     CORSMiddleware,
@@ -59,7 +79,7 @@ def sync_jira_endpoint(request: ExportRequest):
         result = sync_scenarios_to_jira(scenarios_dict)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Request failed")
 
 @app.post("/api/report-bug")
 def report_bug_endpoint(request: BugReportRequest):
@@ -67,7 +87,7 @@ def report_bug_endpoint(request: BugReportRequest):
         result = draft_bug_report(request.scenario_id)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Request failed")
 
 @app.post("/api/export")
 def export_endpoint(request: ExportRequest):
@@ -76,7 +96,7 @@ def export_endpoint(request: ExportRequest):
         code = export_to_code(scenarios_dict, request.framework)
         return {"code": code, "framework": request.framework}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Request failed")
 
 @app.post("/api/chat")
 def chat_endpoint(request: ChatRequest):
@@ -85,7 +105,7 @@ def chat_endpoint(request: ChatRequest):
         reply = qa_chat(request.message, history_dicts, request.context)
         return {"reply": reply}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Request failed")
 
 @app.post("/api/generate-data")
 def generate_data_endpoint(request: TestDataRequest):
@@ -93,7 +113,7 @@ def generate_data_endpoint(request: TestDataRequest):
         data = generate_test_data(request.data_type, request.count)
         return {"table": data}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Request failed")
 
 @app.post("/api/generate-docs")
 def generate_docs_endpoint(request: DocsRequest):
@@ -101,7 +121,7 @@ def generate_docs_endpoint(request: DocsRequest):
         doc = generate_qa_docs(request.doc_type, request.context)
         return {"document": doc}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Request failed")
 
 @app.post("/api/visual-audit")
 async def visual_audit_endpoint(request: VisualAuditRequest):
@@ -109,7 +129,7 @@ async def visual_audit_endpoint(request: VisualAuditRequest):
         result = await run_visual_audit(request.url)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Request failed")
 
 @app.post("/api/regression/log")
 def log_regression(request: RegressionLogRequest):
@@ -117,7 +137,7 @@ def log_regression(request: RegressionLogRequest):
         run = log_test_run(request.scenarios_tested, request.passed, request.failed)
         return {"success": True, "run": run}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Request failed")
 
 @app.get("/api/regression/stats")
 def get_regression():
@@ -125,7 +145,7 @@ def get_regression():
         stats = get_regression_stats()
         return stats
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Request failed")
 
 @app.post("/api/compare-prd", response_model=PrdCompareResponse)
 def compare_prd_endpoint(request: PrdCompareRequest):
@@ -134,4 +154,4 @@ def compare_prd_endpoint(request: PrdCompareRequest):
         result = compare_prd_versions(request.old_prd_text, request.new_prd_text, scenarios_dict)
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Request failed")
